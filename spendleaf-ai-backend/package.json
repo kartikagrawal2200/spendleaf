@@ -1,0 +1,15 @@
+{
+  "name": "spendleaf-ai-backend",
+  "version": "2.0.0",
+  "description": "Tiny proxy that keeps the Gemini API key off the phone. Used by the SpendLeaf AI Budget Advisor.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}

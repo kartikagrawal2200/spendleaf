@@ -1,0 +1,17 @@
+# --- Never commit these ---
+local.properties
+*.jks
+*.keystore
+.env
+keystore.properties
+
+# --- Build output / IDE ---
+.gradle/
+build/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+.DS_Store
+node_modules/
