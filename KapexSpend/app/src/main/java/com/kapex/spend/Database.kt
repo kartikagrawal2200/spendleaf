@@ -23,7 +23,8 @@ class SpendLeafDatabase(context: Context) : SQLiteOpenHelper(
                 $COL_EPOCH_DAY INTEGER NOT NULL,
                 $COL_AMOUNT REAL NOT NULL,
                 $COL_CATEGORY TEXT NOT NULL,
-                $COL_NOTE TEXT NOT NULL
+                $COL_NOTE TEXT NOT NULL,
+                $COL_PHOTO_PATH TEXT
             )
             """.trimIndent()
         )
@@ -32,14 +33,16 @@ class SpendLeafDatabase(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Future schema migrations go here without dropping user data.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE $TABLE_EXPENSES ADD COLUMN $COL_PHOTO_PATH TEXT")
+        }
     }
 
     fun getAllExpenses(): List<Expense> = try {
         val list = mutableListOf<Expense>()
         readableDatabase.query(
             TABLE_EXPENSES,
-            arrayOf(COL_ID, COL_EPOCH_DAY, COL_AMOUNT, COL_CATEGORY, COL_NOTE),
+            arrayOf(COL_ID, COL_EPOCH_DAY, COL_AMOUNT, COL_CATEGORY, COL_NOTE, COL_PHOTO_PATH),
             null,
             null,
             null,
@@ -51,14 +54,19 @@ class SpendLeafDatabase(context: Context) : SQLiteOpenHelper(
             val amtIdx = cursor.getColumnIndexOrThrow(COL_AMOUNT)
             val catIdx = cursor.getColumnIndexOrThrow(COL_CATEGORY)
             val noteIdx = cursor.getColumnIndexOrThrow(COL_NOTE)
+            val photoIdx = cursor.getColumnIndex(COL_PHOTO_PATH)
             while (cursor.moveToNext()) {
+                val photo = if (photoIdx >= 0 && !cursor.isNull(photoIdx)) {
+                    cursor.getString(photoIdx).takeIf { it.isNotBlank() }
+                } else null
                 list.add(
                     Expense(
                         id = cursor.getLong(idIdx),
                         epochDay = cursor.getLong(dayIdx),
                         amount = cursor.getDouble(amtIdx),
                         category = cursor.getString(catIdx),
-                        note = cursor.getString(noteIdx)
+                        note = cursor.getString(noteIdx),
+                        photoPath = photo
                     )
                 )
             }
@@ -75,6 +83,7 @@ class SpendLeafDatabase(context: Context) : SQLiteOpenHelper(
             put(COL_AMOUNT, expense.amount)
             put(COL_CATEGORY, expense.category)
             put(COL_NOTE, expense.note)
+            if (expense.photoPath != null) put(COL_PHOTO_PATH, expense.photoPath) else putNull(COL_PHOTO_PATH)
         }
         writableDatabase.insertWithOnConflict(
             TABLE_EXPENSES,
@@ -99,6 +108,7 @@ class SpendLeafDatabase(context: Context) : SQLiteOpenHelper(
                         put(COL_AMOUNT, expense.amount)
                         put(COL_CATEGORY, expense.category)
                         put(COL_NOTE, expense.note)
+                        if (expense.photoPath != null) put(COL_PHOTO_PATH, expense.photoPath) else putNull(COL_PHOTO_PATH)
                     }
                     db.insertWithOnConflict(
                         TABLE_EXPENSES,
@@ -121,6 +131,7 @@ class SpendLeafDatabase(context: Context) : SQLiteOpenHelper(
             put(COL_AMOUNT, expense.amount)
             put(COL_CATEGORY, expense.category)
             put(COL_NOTE, expense.note)
+            if (expense.photoPath != null) put(COL_PHOTO_PATH, expense.photoPath) else putNull(COL_PHOTO_PATH)
         }
         writableDatabase.update(
             TABLE_EXPENSES,
@@ -147,12 +158,13 @@ class SpendLeafDatabase(context: Context) : SQLiteOpenHelper(
 
     companion object {
         private const val DB_NAME = "spendleaf.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         private const val TABLE_EXPENSES = "expenses"
         private const val COL_ID = "id"
         private const val COL_EPOCH_DAY = "epoch_day"
         private const val COL_AMOUNT = "amount"
         private const val COL_CATEGORY = "category"
         private const val COL_NOTE = "note"
+        private const val COL_PHOTO_PATH = "photo_path"
     }
 }

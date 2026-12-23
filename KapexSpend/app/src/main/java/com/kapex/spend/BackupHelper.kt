@@ -80,7 +80,7 @@ object LocalBackupManager {
                     val o = arr.optJSONObject(i) ?: continue
                     val epochDay = o.optLong("d", Long.MIN_VALUE)
                     val amount = o.optDouble("a", Double.NaN)
-                    if (epochDay == Long.MIN_VALUE || amount.isNaN() || amount <= 0.0) continue
+                    if (epochDay == Long.MIN_VALUE || amount.isNaN() || amount < 0.0) continue
                     var id = o.optLong("id", System.currentTimeMillis() + i)
                     while (!seenIds.add(id)) id++
                     add(
@@ -89,7 +89,8 @@ object LocalBackupManager {
                             epochDay = epochDay,
                             amount = amount,
                             category = o.optString("c", CATEGORIES.last()).ifBlank { CATEGORIES.last() },
-                            note = o.optString("n", "")
+                            note = o.optString("n", ""),
+                            photoPath = null // Photos are never copied into Documents/SpendLeaf backup.
                         )
                     )
                 }

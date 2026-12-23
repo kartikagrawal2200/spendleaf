@@ -145,4 +145,41 @@ class SpendLeafUnitTest {
         assertTrue(csv.contains("₹"))
         assertTrue(csv.contains("Total,,,"))
     }
+
+    @Test
+    fun billPhotoWithoutAmount_showsLabelAndAddsZeroToTotals() {
+        val dec1 = LocalDate.of(2026, 12, 1)
+        val dec31 = LocalDate.of(2026, 12, 31)
+        val photoOnly = Expense(1L, dec1.toEpochDay(), 0.0, "Other", "", "/private/bill_1.jpg")
+        val regular = Expense(2L, dec1.toEpochDay(), 250.0, "Food", "Lunch")
+
+        assertEquals("Amount not added", formatExpenseAmount("₹", photoOnly))
+        assertTrue(formatExpenseAmount("₹", regular).contains("250"))
+
+        val stats = computePeriodStats(listOf(photoOnly, regular), dec1, dec31, YearMonth.of(2026, 12))
+        assertEquals(250.0, stats.total, 0.001)
+        assertEquals(2, stats.expenseCount)
+    }
+
+    @Test
+    fun legalTexts_discloseOptionalCameraAndNoLongerDenyIt() {
+        val privacyText = PRIVACY.joinToString("\n") { "${it.first}\n${it.second}" }
+        val termsText = TERMS.joinToString("\n") { "${it.first}\n${it.second}" }
+
+        assertFalse(privacyText.contains("does not require access to your contacts, location, camera"))
+        assertTrue(privacyText.contains("Camera access is optional and off by default"))
+        assertTrue(privacyText.contains("never uploaded"))
+        assertTrue(privacyText.contains("AI Budget Advisor"))
+        assertTrue(privacyText.contains("exported PDF"))
+        assertTrue(termsText.contains("23 December 2026"))
+        assertTrue(termsText.contains("AI Budget Advisor"))
+    }
+
+    @Test
+    fun themeModeLabel_returnsReadableNames() {
+        assertEquals("White", themeModeLabel(THEME_WHITE))
+        assertEquals("System default", themeModeLabel(THEME_SYSTEM))
+        assertEquals("Light green", themeModeLabel(THEME_LIGHT))
+        assertEquals("Dark", themeModeLabel(THEME_DARK))
+    }
 }

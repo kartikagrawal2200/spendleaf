@@ -16,9 +16,9 @@ android {
         applicationId = "com.kapex.spend"
         minSdk = 26
         targetSdk = 34
-        // versionCode = major*10000 + minor*100 + patch, so 2.0.0 -> 20000. It must only ever go UP between releases.
-        versionCode = 20000
-        versionName = "2.0.0"
+        // versionCode = major*10000 + minor*100 + patch, so 2.2.1 -> 20201. It must only ever go UP between releases.
+        versionCode = 20201
+        versionName = "2.2.1"
 
         buildConfigField("String", "AI_BASE_URL", "\"$aiBaseUrl\"")
         buildConfigField("String", "AI_APP_TOKEN", "\"$aiAppToken\"")

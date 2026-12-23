@@ -6,6 +6,7 @@ local.properties
 keystore.properties
 
 # --- Build output / IDE ---
+*.apk
 .gradle/
 build/
 .idea/

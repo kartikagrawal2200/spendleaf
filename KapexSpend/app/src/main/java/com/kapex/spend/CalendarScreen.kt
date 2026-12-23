@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +49,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,6 +77,8 @@ fun CalendarScreen(
     onOpenEditor: (epochDay: Long, existing: Expense?) -> Unit
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val today = LocalDate.now()
     val todayEpoch = today.toEpochDay()
     var monthStr by rememberSaveable { mutableStateOf(YearMonth.from(LocalDate.ofEpochDay(selectedEpochDay)).toString()) }
@@ -96,6 +102,7 @@ fun CalendarScreen(
 
     var activePickerTarget by remember { mutableStateOf<CalendarPickerTarget?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var fullPhotoPath by remember { mutableStateOf<String?>(null) }
 
     val symbol = state.currency
     val dayTotals = state.expenses.groupBy { it.epochDay }.mapValues { e -> e.value.sumOf { it.amount } }
@@ -124,6 +131,13 @@ fun CalendarScreen(
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+            }
             .padding(16.dp)
     ) {
         Row(
@@ -194,6 +208,8 @@ fun CalendarScreen(
                     )
                     Button(
                         onClick = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
                             val parsed = parseUserDate(manualDateText)
                             if (parsed == null) {
                                 manualDateError = "Invalid date (dd/MM/yyyy)"
@@ -396,16 +412,24 @@ fun CalendarScreen(
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (expense.photoPath != null) {
+                                BillPhotoThumbnail(
+                                    photoPath = expense.photoPath,
+                                    size = 36.dp,
+                                    onClick = { fullPhotoPath = expense.photoPath }
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    expense.note.ifBlank { expense.category },
+                                    expense.note.ifBlank { if (expense.photoPath != null) "Bill photo" else expense.category },
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (expense.note.isNotBlank()) {
+                                if (expense.note.isNotBlank() || expense.photoPath != null) {
                                     Text(
                                         expense.category,
                                         style = MaterialTheme.typography.bodySmall,
@@ -414,10 +438,10 @@ fun CalendarScreen(
                                 }
                             }
                             Text(
-                                money(symbol, expense.amount),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                formatExpenseAmount(symbol, expense),
+                                style = if (expense.amount <= 0.0) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (expense.amount <= 0.0) FontWeight.Medium else FontWeight.SemiBold,
+                                color = if (expense.amount <= 0.0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                             )
                             IconButton(
                                 onClick = { onOpenEditor(expense.epochDay, expense) },
@@ -476,6 +500,13 @@ fun CalendarScreen(
             onDismiss = { showExportDialog = false },
             onExportCsv = { exportAndShareCsv(context, state.expenses, symbol, activeRangeStart, activeRangeEnd) },
             onExportPdf = { exportAndSharePdf(context, state.expenses, symbol, activeRangeStart, activeRangeEnd) }
+        )
+    }
+
+    fullPhotoPath?.let { path ->
+        FullPhotoDialog(
+            photoPath = path,
+            onDismiss = { fullPhotoPath = null }
         )
     }
 }

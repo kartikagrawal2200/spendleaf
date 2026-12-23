@@ -1,6 +1,6 @@
 package com.kapex.spend
 
-private const val UPDATED = "Last updated: 18 December 2026"
+private const val UPDATED = "Last updated: 23 December 2026"
 
 val TERMS: List<Pair<String, String>> = listOf(
     "" to UPDATED,
@@ -13,11 +13,14 @@ val TERMS: List<Pair<String, String>> = listOf(
         "on a calendar, set an optional monthly spending limit, and see weekly, monthly and yearly totals. " +
         "An optional AI Budget Advisor can suggest how to use the money left in your month.",
     "3. Your Data" to
-        "All expense entries you create stay on your device. The only information that can leave your device is " +
-        "the budget summary and question you choose to send to the optional AI Budget Advisor (see section 6 and " +
-        "the Privacy Policy). You are responsible for the accuracy of the data you enter. " +
-        "If you uninstall the App or clear its storage, your data will be permanently deleted. We recommend that you " +
-        "keep your own records of important information.",
+        "All expense entries and optional bill photos you create stay on your device. The only information that can " +
+        "leave your device is the budget summary and question you choose to send to the optional AI Budget Advisor " +
+        "(see section 6 and the Privacy Policy). Bill photos are never uploaded and are never sent to our server or " +
+        "the AI Budget Advisor. If you choose to export a PDF report, that PDF will contain the bill photos for the " +
+        "selected date range and is entirely under your control, including anyone you choose to share it with. " +
+        "You are responsible for the accuracy of the data you enter. If you uninstall the App or clear its storage, " +
+        "your data and bill photos will be permanently deleted. We recommend that you keep your own records of " +
+        "important information.",
     "4. Acceptable Use" to
         "You agree to use the App only for lawful, personal purposes. You must not copy, modify, reverse engineer, " +
         "or redistribute the App or attempt to interfere with its normal operation, including attempting to overload " +
@@ -77,12 +80,22 @@ val PRIVACY: List<Pair<String, String>> = listOf(
     "3. Permissions" to
         "The App asks for the Internet permission only so the optional AI Budget Advisor can work; it never uses the " +
         "internet for anything else. On Android 8 and 9 the App can ask for storage permission to keep a local " +
-        "backup in your Documents/SpendLeaf folder. The App does not require access to your contacts, location, " +
-        "camera, microphone or photos.",
-    "4. Local Storage" to
+        "backup in your Documents/SpendLeaf folder.\n\n" +
+        "Camera access is optional and off by default. The App never asks for camera permission on launch or " +
+        "anywhere except the \"Bill photo camera\" switch in Settings, and you can turn it off at any time in " +
+        "Settings or remove the permission in Android phone settings. The App does not require access to your " +
+        "contacts, location or microphone.",
+    "4. Local Storage and Bill Photos" to
         "Your data and settings (such as theme, currency and monthly limit) are saved in the App's private storage on " +
-        "your device. Other apps cannot read it. You can erase your expenses at any time from Settings > Delete all " +
-        "data, or by uninstalling the App.",
+        "your device. Other apps cannot read it.\n\n" +
+        "If you enable bill photos, captured photos are stored only in private App storage on your phone (not in your " +
+        "gallery). They are excluded from Android cloud backup, device transfer, and the local Documents/SpendLeaf " +
+        "backup file. Bill photos are never uploaded to our server and are never sent to the AI Budget Advisor. " +
+        "If you choose to export a PDF report, the exported PDF includes the bill photos in your selected date range; " +
+        "any PDF you export is under your control, including anyone you choose to share it with. CSV exports remain " +
+        "text only.\n\n" +
+        "You can delete individual bills (and their photos) at any time, or erase all expenses, bill photos, and " +
+        "temporary camera files from Settings > Delete all data, or by uninstalling the App.",
     "5. Third Parties, Ads and Analytics" to
         "The App contains no advertising and no third-party analytics or tracking. We do not sell or share your " +
         "data. If you use the AI Budget Advisor, your request is processed by our hosting provider (Render) and by " +

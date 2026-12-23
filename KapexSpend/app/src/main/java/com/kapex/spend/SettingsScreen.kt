@@ -1,10 +1,14 @@
 package com.kapex.spend
 
 import android.Manifest
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,6 +51,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,11 +59,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 
 @Composable
 fun SettingsScreen(state: AppState) {
@@ -76,7 +86,48 @@ private fun SettingsHome(state: AppState, openDoc: (String) -> Unit) {
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
+    var showCameraExplainDialog by remember { mutableStateOf(false) }
+    var showCameraDeniedSettingsDialog by remember { mutableStateOf(false) }
+    var showCameraTurnedOffNote by remember { mutableStateOf(false) }
     var hasLegacyPerm by remember { mutableStateOf(LocalBackupManager.hasLegacyStoragePermission(context)) }
+    var hasCameraPerm by remember { mutableStateOf(BillPhotoHelper.hasCameraPermission(context)) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = BillPhotoHelper.hasCameraPermission(context)
+                hasCameraPerm = granted
+                if (!granted && state.billCameraEnabled) {
+                    state.updateBillCameraEnabled(false)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val cameraPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCameraPerm = granted
+        if (granted) {
+            state.updateBillCameraEnabled(true)
+            showCameraTurnedOffNote = false
+        } else {
+            state.updateBillCameraEnabled(false)
+            val activity = context.findActivity()
+            val permanentlyDenied = activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)
+            if (permanentlyDenied) {
+                showCameraDeniedSettingsDialog = true
+            } else {
+                Toast.makeText(context, "Camera permission denied. Bill photo camera stays off.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val effectiveCameraOn = state.billCameraEnabled && hasCameraPerm
 
     val legacyPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -147,13 +198,18 @@ private fun SettingsHome(state: AppState, openDoc: (String) -> Unit) {
 
         SectionTitle("Appearance")
         SoftCard {
-            val modes = listOf("System default", "Light mode", "Dark mode")
-            modes.forEachIndexed { i, label ->
+            val modes = listOf(
+                THEME_WHITE to "White (default)",
+                THEME_SYSTEM to "System default",
+                THEME_LIGHT to "Light mode",
+                THEME_DARK to "Dark mode"
+            )
+            modes.forEach { (mode, label) ->
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable { state.setTheme(i) }
+                        .clickable { state.setTheme(mode) }
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -161,9 +217,11 @@ private fun SettingsHome(state: AppState, openDoc: (String) -> Unit) {
                     Text(
                         label,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f).padding(start = 16.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 16.dp)
                     )
-                    RadioButton(selected = state.themeMode == i, onClick = { state.setTheme(i) })
+                    RadioButton(selected = state.themeMode == mode, onClick = { state.setTheme(mode) })
                 }
             }
         }
@@ -252,7 +310,11 @@ private fun SettingsHome(state: AppState, openDoc: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp)
+                ) {
                     Text(
                         "AI budget advice (online)",
                         fontWeight = FontWeight.Medium,
@@ -271,10 +333,55 @@ private fun SettingsHome(state: AppState, openDoc: (String) -> Unit) {
                 )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            // Optional bill photo camera. Off by default; never asks for permission anywhere else.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.AccountBox, null, tint = MaterialTheme.colorScheme.primary)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp, end = 8.dp)
+                ) {
+                    Text(
+                        "Bill photo camera",
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        if (effectiveCameraOn) {
+                            "On: photos stay only on this phone in private storage"
+                        } else if (showCameraTurnedOffNote) {
+                            "Off. Saved photos remain. You can remove camera permission in phone settings."
+                        } else {
+                            "Off: camera permission is not used"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = effectiveCameraOn,
+                    onCheckedChange = { wantOn ->
+                        if (wantOn) {
+                            showCameraTurnedOffNote = false
+                            showCameraExplainDialog = true
+                        } else {
+                            state.updateBillCameraEnabled(false)
+                            showCameraTurnedOffNote = true
+                        }
+                    }
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             SettingRow(
                 icon = Icons.Default.Delete,
                 title = "Delete all data",
-                subtitle = "Remove every saved expense from this device",
+                subtitle = "Remove every saved expense and bill photo from this device",
                 tint = MaterialTheme.colorScheme.error
             ) { confirmDelete = true }
         }
@@ -337,11 +444,86 @@ private fun SettingsHome(state: AppState, openDoc: (String) -> Unit) {
         )
     }
 
+    if (showCameraExplainDialog) {
+        AlertDialog(
+            onDismissRequest = { showCameraExplainDialog = false },
+            title = { Text("Enable bill photo camera?") },
+            text = {
+                Text(
+                    "SpendLeaf uses your camera only when you tap \"Add bill photo\" on the Home screen. " +
+                        "Photos are saved only in private storage on this phone, are never uploaded, " +
+                        "and are never sent to the AI advisor. You can turn this off at any time."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCameraExplainDialog = false
+                        if (BillPhotoHelper.hasCameraPermission(context)) {
+                            hasCameraPerm = true
+                            state.updateBillCameraEnabled(true)
+                        } else {
+                            cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Continue")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showCameraExplainDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Not now")
+                }
+            }
+        )
+    }
+
+    if (showCameraDeniedSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { showCameraDeniedSettingsDialog = false },
+            title = { Text("Camera permission is off") },
+            text = {
+                Text(
+                    "Camera access was permanently denied in Android settings. " +
+                        "To turn on bill photo capture, open App Settings and allow Camera."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCameraDeniedSettingsDialog = false
+                        openAppSettings(context)
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Open App Settings")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showCameraDeniedSettingsDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete all data?") },
-            text = { Text("All your saved expenses will be permanently removed. This cannot be undone.") },
+            text = {
+                Text(
+                    "All your saved expenses, every bill photo, and any temporary camera files will be " +
+                        "permanently removed from this device. This cannot be undone."
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = { state.clearAll(); confirmDelete = false },
@@ -362,8 +544,29 @@ private fun SettingsHome(state: AppState, openDoc: (String) -> Unit) {
     }
 }
 
+private fun Context.findActivity(): Activity? {
+    var cur = this
+    while (cur is ContextWrapper) {
+        if (cur is Activity) return cur
+        cur = cur.baseContext
+    }
+    return null
+}
+
+private fun openAppSettings(context: Context) {
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", context.packageName, null)
+    )
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "Unable to open app settings.", Toast.LENGTH_LONG).show()
+    }
+}
+
 /** Opens a web link (LinkedIn, Instagram) in the browser or the matching app. Never crashes if nothing can open it. */
-private fun openWebLink(context: android.content.Context, url: String) {
+private fun openWebLink(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: ActivityNotFoundException) {
@@ -377,7 +580,7 @@ private fun SettingRow(
     title: String,
     subtitle: String?,
     arrow: Boolean = false,
-    tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
+    tint: Color = MaterialTheme.colorScheme.primary,
     onClick: (() -> Unit)? = null
 ) {
     Row(
@@ -389,7 +592,11 @@ private fun SettingRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = tint)
-        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 16.dp)
+        ) {
             Text(
                 title,
                 fontWeight = FontWeight.Medium,

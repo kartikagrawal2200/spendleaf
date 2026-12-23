@@ -7,6 +7,8 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.TextPaint
@@ -19,6 +21,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.min
 
 private const val PAGE_WIDTH = 595
 private const val PAGE_HEIGHT = 842
@@ -233,10 +236,10 @@ fun exportAndSharePdf(
                 }
                 val baseline = y + 16f
                 val dateText = formatUserDate(e.epochDay)
-                val rawNote = e.note.ifBlank { "-" }
+                val rawNote = e.note.ifBlank { if (e.photoPath != null) "Bill photo" else "-" }
                 val noteText = TextUtils.ellipsize(rawNote, cellPaint, 205f, TextUtils.TruncateAt.END).toString()
                 val catText = TextUtils.ellipsize(e.category, cellPaint, 95f, TextUtils.TruncateAt.END).toString()
-                val amtText = money(symbol, e.amount)
+                val amtText = formatExpenseAmount(symbol, e)
                 val amtW = cellPaint.measureText(amtText)
 
                 canvas.drawText(dateText, colDateX, baseline, cellPaint)
@@ -271,6 +274,95 @@ fun exportAndSharePdf(
         canvas.drawText("Period Summary", MARGIN + 10f, y + 18f, metaPaint)
         canvas.drawText("Monthly total ($monthLabel): ${money(symbol, stats.monthlyTotal)}", MARGIN + 10f, y + 37f, cellPaint)
         canvas.drawText("Monthly average per day: ${money(symbol, stats.monthlyAverage)}", MARGIN + 10f, y + 54f, cellPaint)
+
+        // Bill photos section: actual full images (no cropping, aspect ratio preserved), 2 bills per page.
+        val billsWithPhotos = filtered.filter { !it.photoPath.isNullOrBlank() }
+        if (billsWithPhotos.isNotEmpty()) {
+            val slotGap = 14f
+            val captionHeight = 40f
+            val sectionHeaderHeight = 24f
+
+            var slotIndex = 0
+            var photosTopY = 0f
+            var slotHeight = 0f
+
+            billsWithPhotos.forEach { expense ->
+                if (slotIndex == 0) {
+                    val startY = nextPage(repeatHeader = false)
+                    canvas.drawText("Bill photos", MARGIN, startY + 14f, metaPaint)
+                    photosTopY = startY + sectionHeaderHeight
+                    val availableH = maxContentY - photosTopY
+                    slotHeight = (availableH - slotGap) / 2f
+                }
+
+                val slotTop = photosTopY + slotIndex * (slotHeight + slotGap)
+                val slotBottom = slotTop + slotHeight
+                val contentWidth = PAGE_WIDTH - MARGIN * 2
+
+                // Card background & border for this bill photo entry
+                canvas.drawRect(MARGIN, slotTop, MARGIN + contentWidth, slotBottom, rowBgPaint)
+                canvas.drawLine(MARGIN, slotTop, MARGIN + contentWidth, slotTop, linePaint)
+                canvas.drawLine(MARGIN, slotBottom, MARGIN + contentWidth, slotBottom, linePaint)
+                canvas.drawLine(MARGIN, slotTop, MARGIN, slotBottom, linePaint)
+                canvas.drawLine(MARGIN + contentWidth, slotTop, MARGIN + contentWidth, slotBottom, linePaint)
+
+                // Caption: date, note/food item, category, and amount (never the filename)
+                val dateLabel = formatUserDate(expense.epochDay)
+                val noteLabel = expense.note.ifBlank { "No note" }
+                val amountLabel = formatExpenseAmount(symbol, expense)
+                val line1 = TextUtils.ellipsize(
+                    "$dateLabel  •  $noteLabel",
+                    boldCellPaint,
+                    contentWidth - 16f,
+                    TextUtils.TruncateAt.END
+                ).toString()
+                val line2 = TextUtils.ellipsize(
+                    "Category: ${expense.category}  •  Amount: $amountLabel",
+                    cellPaint,
+                    contentWidth - 16f,
+                    TextUtils.TruncateAt.END
+                ).toString()
+                canvas.drawText(line1, MARGIN + 8f, slotTop + 15f, boldCellPaint)
+                canvas.drawText(line2, MARGIN + 8f, slotTop + 31f, cellPaint)
+
+                val imgBoxLeft = MARGIN + 8f
+                val imgBoxTop = slotTop + captionHeight
+                val imgBoxRight = MARGIN + contentWidth - 8f
+                val imgBoxBottom = slotBottom - 8f
+                val imgBoxW = (imgBoxRight - imgBoxLeft).coerceAtLeast(1f)
+                val imgBoxH = (imgBoxBottom - imgBoxTop).coerceAtLeast(1f)
+
+                val photoFile = BillPhotoHelper.resolvePhotoFile(context, expense.photoPath)
+                var bitmap = photoFile?.let { BillPhotoHelper.decodeBitmapForMaxSide(it, 1200) }
+                if (bitmap != null) {
+                    try {
+                        val bw = bitmap.width.toFloat().coerceAtLeast(1f)
+                        val bh = bitmap.height.toFloat().coerceAtLeast(1f)
+                        val scale = min(imgBoxW / bw, imgBoxH / bh)
+                        val drawW = bw * scale
+                        val drawH = bh * scale
+                        val dstLeft = imgBoxLeft + (imgBoxW - drawW) / 2f
+                        val dstTop = imgBoxTop + (imgBoxH - drawH) / 2f
+                        val srcRect = Rect(0, 0, bitmap.width, bitmap.height)
+                        val dstRect = RectF(dstLeft, dstTop, dstLeft + drawW, dstTop + drawH)
+                        canvas.drawBitmap(bitmap, srcRect, dstRect, null)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                } else {
+                    val missingMsg = "Photo file not available on this device."
+                    val msgW = subtitlePaint.measureText(missingMsg)
+                    canvas.drawText(
+                        missingMsg,
+                        imgBoxLeft + (imgBoxW - msgW) / 2f,
+                        imgBoxTop + imgBoxH / 2f,
+                        subtitlePaint
+                    )
+                }
+
+                slotIndex = if (slotIndex == 0) 1 else 0
+            }
+        }
 
         drawFooter(canvas, pageNumber)
         pdf.finishPage(page)

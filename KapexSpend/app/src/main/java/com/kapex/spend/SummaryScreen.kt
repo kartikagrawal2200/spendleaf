@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +92,8 @@ fun SummaryScreen(
     onEditExpense: (Expense) -> Unit
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val symbol = state.currency
     val today = LocalDate.now()
 
@@ -102,6 +107,7 @@ fun SummaryScreen(
     val customValidation = remember(customFromText, customToText) { validateDateRange(customFromText, customToText) }
     var pickerTarget by remember { mutableStateOf<CustomRangeTarget?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var fullPhotoPath by remember { mutableStateOf<String?>(null) }
 
     val (startDate, endDate) = if (period == DashboardPeriod.CUSTOM) {
         if (customValidation.isValid) {
@@ -145,6 +151,13 @@ fun SummaryScreen(
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+            }
             .padding(16.dp)
     ) {
         Row(
@@ -379,18 +392,26 @@ fun SummaryScreen(
                             formatUserDate(expense.epochDay),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(86.dp)
+                            modifier = Modifier.width(if (expense.photoPath != null) 68.dp else 86.dp)
                         )
+                        if (expense.photoPath != null) {
+                            BillPhotoThumbnail(
+                                photoPath = expense.photoPath,
+                                size = 34.dp,
+                                onClick = { fullPhotoPath = expense.photoPath }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                expense.note.ifBlank { expense.category },
+                                expense.note.ifBlank { if (expense.photoPath != null) "Bill photo" else expense.category },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (expense.note.isNotBlank()) {
+                            if (expense.note.isNotBlank() || expense.photoPath != null) {
                                 Text(
                                     expense.category,
                                     style = MaterialTheme.typography.bodySmall,
@@ -399,10 +420,10 @@ fun SummaryScreen(
                             }
                         }
                         Text(
-                            money(symbol, expense.amount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                            formatExpenseAmount(symbol, expense),
+                            style = if (expense.amount <= 0.0) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (expense.amount <= 0.0) FontWeight.Medium else FontWeight.SemiBold,
+                            color = if (expense.amount <= 0.0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                         )
                     }
                     if (idx < inRangeBills.lastIndex) {
@@ -466,6 +487,13 @@ fun SummaryScreen(
             onDismiss = { showExportDialog = false },
             onExportCsv = { exportAndShareCsv(context, state.expenses, symbol, startDate, endDate) },
             onExportPdf = { exportAndSharePdf(context, state.expenses, symbol, startDate, endDate) }
+        )
+    }
+
+    fullPhotoPath?.let { path ->
+        FullPhotoDialog(
+            photoPath = path,
+            onDismiss = { fullPhotoPath = null }
         )
     }
 }

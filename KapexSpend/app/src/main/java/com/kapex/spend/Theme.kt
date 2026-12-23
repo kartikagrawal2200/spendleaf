@@ -21,6 +21,47 @@ import androidx.core.view.WindowCompat
 val BrandGreenDark = Color(0xFF0B7A5E)
 val BrandGreenBright = Color(0xFF2EC07A)
 
+const val THEME_SYSTEM = 0
+const val THEME_LIGHT = 1
+const val THEME_DARK = 2
+const val THEME_WHITE = 3
+
+fun themeModeLabel(mode: Int): String = when (mode) {
+    THEME_WHITE -> "White"
+    THEME_LIGHT -> "Light green"
+    THEME_DARK -> "Dark"
+    else -> "System default"
+}
+
+/**
+ * Default theme: clean pure white background, near-black text, green accent only on main buttons.
+ */
+private val WhiteColors = lightColorScheme(
+    primary = BrandGreenDark,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFF0F4F2),
+    onPrimaryContainer = Color(0xFF121212),
+    secondary = BrandGreenDark,
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF2F2F2),
+    onSecondaryContainer = Color(0xFF121212),
+    tertiary = Color(0xFF3E6373),
+    onTertiary = Color(0xFFFFFFFF),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF121212),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF121212),
+    surfaceVariant = Color(0xFFF0F0F0),
+    onSurfaceVariant = Color(0xFF4B504E),
+    surfaceContainer = Color(0xFFF6F6F6),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFEEEEEE),
+    outline = Color(0xFF9EA4A1),
+    outlineVariant = Color(0xFFE0E2E1),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF)
+)
+
 private val LightColors = lightColorScheme(
     primary = BrandGreenDark,
     onPrimary = Color(0xFFFFFFFF),
@@ -72,6 +113,11 @@ private val DarkColors = darkColorScheme(
 )
 
 private val SpendLeafTypography = Typography(
+    headlineLarge = TextStyle(
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        fontWeight = FontWeight.Bold
+    ),
     headlineMedium = TextStyle(
         fontSize = 28.sp,
         lineHeight = 34.sp,
@@ -88,32 +134,41 @@ private val SpendLeafTypography = Typography(
         fontWeight = FontWeight.SemiBold
     ),
     titleMedium = TextStyle(
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
         fontWeight = FontWeight.SemiBold
     ),
     titleSmall = TextStyle(
-        fontSize = 14.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight.SemiBold
+    ),
+    bodyLarge = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 22.sp
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 22.sp
+    ),
+    bodySmall = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 18.sp
+    ),
+    labelLarge = TextStyle(
+        fontSize = 15.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold
     ),
-    bodyMedium = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    bodySmall = TextStyle(
-        fontSize = 12.sp,
-        lineHeight = 16.sp
-    ),
     labelMedium = TextStyle(
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.4.sp
+        letterSpacing = 0.3.sp
     ),
     labelSmall = TextStyle(
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Medium
     )
 )
@@ -127,18 +182,23 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 fun KapexTheme(mode: Int, content: @Composable () -> Unit) {
     val dark = when (mode) {
-        1 -> false
-        2 -> true
+        THEME_WHITE, THEME_LIGHT -> false
+        THEME_DARK -> true
         else -> isSystemInDarkTheme()
     }
-    val scheme = if (dark) DarkColors else LightColors
+    val scheme = when (mode) {
+        THEME_WHITE -> WhiteColors
+        THEME_LIGHT -> LightColors
+        THEME_DARK -> DarkColors
+        else -> if (dark) DarkColors else LightColors
+    }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val activity = view.context.findActivity() ?: return@SideEffect
             val window = activity.window ?: return@SideEffect
             window.statusBarColor = scheme.background.toArgb()
-            window.navigationBarColor = scheme.surfaceContainer.toArgb()
+            window.navigationBarColor = scheme.background.toArgb()
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !dark
             controller.isAppearanceLightNavigationBars = !dark
