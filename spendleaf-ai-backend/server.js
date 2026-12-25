@@ -32,6 +32,7 @@ function loadConfig(env = process.env) {
     model: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     fallbackModel: env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite',
     appToken: env.APP_TOKEN || '',
+    allowedOrigin: env.ALLOWED_ORIGIN || 'https://kartikagrawal2200.github.io',
     perMinute: intEnv(env.RATE_PER_MINUTE, 4),
     perDay: intEnv(env.RATE_PER_DAY, 20),
     ipPerMinute: intEnv(env.IP_PER_MINUTE, 15),
@@ -312,18 +313,18 @@ function createApp(overrides = {}) {
   const pruneTimer = setInterval(() => { installLimiter.prune(); ipLimiter.prune(); }, 10 * 60 * 1000);
   pruneTimer.unref();
 
-  async function handleAdvice(req, res) {
+  async function handleAdvice(req, res, send = (s, p, e) => sendJson(res, s, p, e)) {
     const ip = clientIp(req);
 
     // 1) Cheap per-IP limit first, so floods of garbage are stopped early.
     const ipCheck = ipLimiter.check(`ip:${ip}`, config.ipPerMinute, config.ipPerDay);
     if (!ipCheck.ok) {
-      return sendJson(res, 429, { error: 'rate_limited' }, { 'Retry-After': String(ipCheck.retryAfter) });
+      return send(429, { error: 'rate_limited' }, { 'Retry-After': String(ipCheck.retryAfter) });
     }
 
     // 2) Optional shared token (a speed bump for scripts, not a real secret).
     if (config.appToken && !tokenMatches(req.headers['x-app-token'], config.appToken)) {
-      return sendJson(res, 401, { error: 'unauthorized' });
+      return send(401, { error: 'unauthorized' });
     }
 
     // 3) Parse + validate.
@@ -331,51 +332,62 @@ function createApp(overrides = {}) {
     try {
       raw = await readBody(req, config.maxBodyBytes);
     } catch (err) {
-      if (err.code === 'too_large') return sendJson(res, 413, { error: 'too_large' }, { Connection: 'close' });
-      return sendJson(res, 400, { error: 'bad_body' });
+      if (err.code === 'too_large') return send(413, { error: 'too_large' }, { Connection: 'close' });
+      return send(400, { error: 'bad_body' });
     }
     let parsed;
-    try { parsed = JSON.parse(raw); } catch { return sendJson(res, 400, { error: 'bad_json' }); }
+    try { parsed = JSON.parse(raw); } catch { return send(400, { error: 'bad_json' }); }
     const v = validateAdviceRequest(parsed);
-    if (!v.ok) return sendJson(res, 400, { error: v.error });
+    if (!v.ok) return send(400, { error: v.error });
 
     // 4) Per-install and global daily limits.
     const inst = installLimiter.check(`id:${v.data.installId}`, config.perMinute, config.perDay);
     if (!inst.ok) {
-      return sendJson(res, 429, { error: 'rate_limited' }, { 'Retry-After': String(inst.retryAfter) });
+      return send(429, { error: 'rate_limited' }, { 'Retry-After': String(inst.retryAfter) });
     }
     const today = Math.floor(Date.now() / 86400000);
     if (globalCounter.day !== today) { globalCounter.day = today; globalCounter.count = 0; }
     if (globalCounter.count >= config.globalPerDay) {
       log('global_cap_reached');
-      return sendJson(res, 429, { error: 'daily_cap' }, { 'Retry-After': '3600' });
+      return send(429, { error: 'daily_cap' }, { 'Retry-After': '3600' });
     }
     globalCounter.count += 1;
 
     // 5) Ask Gemini (with fallback model).
     const result = await generateAdvice(config, v.data);
-    if (!result) return sendJson(res, 503, { error: 'ai_unavailable' });
-    return sendJson(res, 200, { reply: result.text, model: result.model });
+    if (!result) return send(503, { error: 'ai_unavailable' });
+    return send(200, { reply: result.text, model: result.model });
   }
 
   const server = http.createServer(async (req, res) => {
+    const cors = {
+      'Access-Control-Allow-Origin': config.allowedOrigin,
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, X-App-Token',
+    };
+    const send = (status, payload, extra = {}) => sendJson(res, status, payload, { ...cors, ...extra });
+
     try {
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, cors);
+        return res.end();
+      }
       const path = (req.url || '/').split('?')[0];
       if (path === '/health' && (req.method === 'GET' || req.method === 'HEAD')) {
-        return sendJson(res, 200, { ok: true });
+        return send(200, { ok: true });
       }
       if (path === '/' && req.method === 'GET') {
-        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', ...cors });
         return res.end('SpendLeaf AI backend is running.\n');
       }
       if (path === '/v1/advice') {
-        if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' }, { Allow: 'POST' });
-        return await handleAdvice(req, res);
+        if (req.method !== 'POST') return send(405, { error: 'method_not_allowed' }, { Allow: 'POST' });
+        return await handleAdvice(req, res, send);
       }
-      return sendJson(res, 404, { error: 'not_found' });
+      return send(404, { error: 'not_found' });
     } catch (err) {
       log('unhandled_error', { name: err && err.name });
-      if (!res.headersSent) sendJson(res, 500, { error: 'server_error' });
+      if (!res.headersSent) send(500, { error: 'server_error' });
       else res.end();
     }
   });
