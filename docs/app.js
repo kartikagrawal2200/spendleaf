@@ -241,16 +241,27 @@ function applyTheme() {
   if (store.themeMode === 1) key = 'light';
   else if (store.themeMode === 2) key = 'dark';
   else if (store.themeMode === 0) {
-    key = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    try {
+      key = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch {
+      key = 'light';
+    }
   }
   document.documentElement.setAttribute('data-theme', key);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', key === 'dark' ? '#0E1512' : '#0B7A5E');
 }
 
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (store.themeMode === 0) applyTheme();
-});
+try {
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSchemeChange = () => { if (store.themeMode === 0) applyTheme(); };
+    if (darkMq.addEventListener) darkMq.addEventListener('change', onSchemeChange);
+    else if (darkMq.addListener) darkMq.addListener(onSchemeChange);
+  }
+} catch {
+  // Ignore matchMedia errors on older browsers.
+}
 
 // ---------------------------------------------------------------- budget & analytics logic (matches Budget.kt & Analytics.kt)
 function parseBudgetInput(input) {
@@ -1165,7 +1176,10 @@ function renderDashboard() {
 
   let selBar = ui.selectedBarIdx;
   if (selBar < 0 || selBar >= dailyData.length) {
-    const lastNonZero = dailyData.map((d) => d.amount).findLastIndex((a) => a > 0);
+    let lastNonZero = -1;
+    for (let i = dailyData.length - 1; i >= 0; i -= 1) {
+      if (dailyData[i].amount > 0) { lastNonZero = i; break; }
+    }
     selBar = lastNonZero >= 0 ? lastNonZero : 0;
   }
 
@@ -1839,8 +1853,10 @@ async function handleAdvisorSend(question) {
 }
 
 let pendingPhotoMode = 'local'; // 'local' | 'backend'
-const billPhotoInput = document.getElementById('bill-photo-input');
-billPhotoInput.addEventListener('change', async () => {
+
+function bindEvents() {
+  const billPhotoInput = document.getElementById('bill-photo-input');
+  if (billPhotoInput) billPhotoInput.addEventListener('change', async () => {
   const file = billPhotoInput.files && billPhotoInput.files[0];
   billPhotoInput.value = '';
   if (!file) return;
@@ -1878,10 +1894,10 @@ billPhotoInput.addEventListener('change', async () => {
     showToast('Bill photo saved locally.');
   }
   render();
-});
+  });
 
-const restoreInput = document.getElementById('restore-file-input');
-restoreInput.addEventListener('change', () => {
+  const restoreInput = document.getElementById('restore-file-input');
+  if (restoreInput) restoreInput.addEventListener('change', () => {
   const file = restoreInput.files && restoreInput.files[0];
   restoreInput.value = '';
   if (!file) return;
@@ -1918,22 +1934,25 @@ restoreInput.addEventListener('change', () => {
     }
   };
   reader.readAsText(file);
-});
+  });
 
-// Navigation clicks
-document.querySelectorAll('[data-tab]').forEach((btn) => {
-  btn.addEventListener('click', () => setTab(btn.dataset.tab));
-});
-document.getElementById('sidebar-add-btn').addEventListener('click', () => {
-  openExpenseModal(ui.tab === 'calendar' ? ui.selectedEpochDay : dateToEpochDay(todayLocal()));
-});
-document.getElementById('fab-add').addEventListener('click', () => {
-  openExpenseModal(ui.tab === 'calendar' ? ui.selectedEpochDay : dateToEpochDay(todayLocal()));
-});
+  // Navigation clicks
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => setTab(btn.dataset.tab));
+  });
+  const sidebarAddBtn = document.getElementById('sidebar-add-btn');
+  if (sidebarAddBtn) sidebarAddBtn.addEventListener('click', () => {
+    openExpenseModal(ui.tab === 'calendar' ? ui.selectedEpochDay : dateToEpochDay(todayLocal()));
+  });
+  const fabAdd = document.getElementById('fab-add');
+  if (fabAdd) fabAdd.addEventListener('click', () => {
+    openExpenseModal(ui.tab === 'calendar' ? ui.selectedEpochDay : dateToEpochDay(todayLocal()));
+  });
 
-// View-root event delegation
-const viewRoot = document.getElementById('view-root');
-viewRoot.addEventListener('click', (ev) => {
+  // View-root event delegation
+  const viewRoot = document.getElementById('view-root');
+  if (!viewRoot) return;
+  viewRoot.addEventListener('click', (ev) => {
   const viewPhoto = ev.target.closest('[data-view-photo]');
   if (viewPhoto) {
     ev.stopPropagation();
@@ -2153,12 +2172,29 @@ viewRoot.addEventListener('submit', (ev) => {
   if (ev.target.id === 'advisor-form') {
     ev.preventDefault();
     const input = document.getElementById('advisor-input');
+    if (!input) return;
     const q = input.value;
     input.value = '';
     handleAdvisorSend(q);
   }
 });
+}
 
-// Boot
-applyTheme();
-render();
+// Boot safely once DOM is ready; keep #app-fallback visible if startup throws.
+function startApp() {
+  try {
+    applyTheme();
+    bindEvents();
+    render();
+    const fallback = document.getElementById('app-fallback');
+    if (fallback) fallback.hidden = true;
+  } catch (err) {
+    console.error('SpendLeaf failed to start:', err);
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', startApp);
+} else {
+  startApp();
+}

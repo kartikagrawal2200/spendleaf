@@ -61,6 +61,9 @@
 
     <!-- Main scrollable content -->
     <main class="main-content" id="main-content">
+      <div id="app-fallback" class="card" role="alert" style="margin:24px auto;max-width:520px;padding:20px;text-align:center;">
+        SpendLeaf couldn't start. Open the browser console (F12) for details.
+      </div>
       <div class="view-container" id="view-root" aria-live="polite"></div>
     </main>
 
@@ -106,6 +109,6 @@
   <!-- Toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js"></script>
+  <script src="app.js" defer></script>
 </body>
 </html>
